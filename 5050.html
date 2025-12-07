@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Home Money Save (Locked)</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-6 font-sans">
+  <style>
+    @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
+    @keyframes fadeOut { from { opacity: 1 } to { opacity: 0 } }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: translateY(0) } }
+    @keyframes scaleIn { from { opacity:0; transform: scale(0.96) } to { opacity:1; transform: scale(1) } }
+    @keyframes scaleOut { from { opacity:1; transform: scale(1) } to { opacity:0; transform: scale(0.96) } }
+    .animate-fade-in { animation: fadeIn .35s ease-out both }
+    .animate-fade-out { animation: fadeOut .25s ease-in both }
+    .animate-slide-up { animation: slideUp .45s var(--delay, 0ms) cubic-bezier(.22,.61,.36,1) both }
+    .animate-scale-in { animation: scaleIn .25s ease-out both }
+    .animate-scale-out { animation: scaleOut .2s ease-in both }
+    /* Cursor-follow spotlight */
+    .cursor-spotlight, .card-spotlight { position: relative; overflow: hidden; }
+    .cursor-spotlight::before, .card-spotlight::before {
+      content: '';
+      position: absolute; inset: 0; pointer-events: none;
+      background: radial-gradient(140px 140px at var(--x, -120px) var(--y, -120px), rgba(99,102,241,0.18), transparent 70%);
+      opacity: 0; transition: opacity .2s ease;
+    }
+    .cursor-spotlight:hover::before { opacity: 1; }
+    .card-spotlight::before { background: radial-gradient(220px 220px at var(--x, -180px) var(--y, -180px), rgba(15,23,42,0.08), transparent 70%); }
+    .card-spotlight:hover::before { opacity: 1; }
+  </style>
+  <div id="lockOverlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50">
+    <div id="lockBox" class="bg-white rounded-xl p-6 w-full max-w-md shadow-lg">
+      <!-- content injected by JS -->
+    </div>
+  </div>
+
+  <div id="app" class="max-w-6xl mx-auto opacity-100">
+    <!-- Hero Header -->
+    <!-- Modern Hero Image and Title -->
+    <div class="flex flex-col items-center mb-8">
+      <img src="https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80" alt="Finance Hero" class="rounded-2xl shadow-lg w-full max-w-2xl h-48 object-cover mb-4 animate-fade-in" style="animation-delay:0.1s">
+      <h1 class="text-3xl md:text-4xl font-extrabold text-slate-800 mb-2 tracking-tight animate-slide-up" style="animation-delay:0.2s">Home Money Save</h1>
+      <p class="text-lg text-slate-500 animate-slide-up" style="animation-delay:0.3s">Your elegant, secure personal finance & exchange manager</p>
+    </div>
+    <!-- Person PDF Export UI -->
+    <section class="card-spotlight bg-white p-4 rounded-2xl shadow-sm ring-1 ring-slate-200 mb-6">
+      <div class="flex items-center gap-2">
+        <select id="personSelect" class="border p-2 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+          <option value="">Select person for PDF...</option>
+        </select>
+        <button id="exportPersonPdfBtn" class="cursor-spotlight px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-sm transition">Export Person PDF</button>
+      </div>
+    </section>
+    <header class="mb-8">
+      <div class="flex flex-wrap items-center justify-between gap-4 bg-white/90 border border-slate-200 rounded-2xl px-6 py-4 shadow">
+        <div class="flex items-center gap-3">
+          <svg width="32" height="32" fill="none" stroke="#6366f1" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M16 3v4M8 3v4"/></svg>
+          <div>
+            <div class="text-xl font-bold text-slate-800">Home Money Save</div>
+            <div class="text-xs text-slate-500">Protected — personal transactions & exchange manager</div>
+          </div>
+        </div>
+        <div class="flex gap-2 items-center">
+          <button id="changePwdBtn" class="px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition">Change Password</button>
+          <button id="exportPdfBtn" class="px-3 py-2 rounded-lg bg-indigo-600 text-white font-semibold shadow hover:bg-indigo-700 transition">Export PDF</button>
+          <button id="exportExcelBtn" class="px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition">Export Excel</button>
+          <button id="logoutBtn" class="px-3 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold shadow transition">Lock</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+      <div class="bg-white rounded-2xl shadow-lg p-6 flex flex-col items-start border-t-4 border-green-400 animate-fade-in">
+        <div class="flex items-center gap-2 text-green-600 font-semibold mb-1">
+          <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 8v8m0 0l-3-3m3 3l3-3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="10"/></svg>
+          Income
+        </div>
+        <div id="totalIncome" class="text-3xl font-bold">₹0.00</div>
+      </div>
+      <div class="bg-white rounded-2xl shadow-lg p-6 flex flex-col items-start border-t-4 border-red-400 animate-fade-in" style="animation-delay:0.1s">
+        <div class="flex items-center gap-2 text-red-600 font-semibold mb-1">
+          <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 16V8m0 0l3 3m-3-3l-3 3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="10"/></svg>
+          Expense
+        </div>
+        <div id="totalExpense" class="text-3xl font-bold">₹0.00</div>
+      </div>
+      <div class="bg-white rounded-2xl shadow-lg p-6 flex flex-col items-start border-t-4 border-blue-400 animate-fade-in" style="animation-delay:0.2s">
+        <div class="flex items-center gap-2 text-blue-600 font-semibold mb-1">
+          <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 12h8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Net Balance
+        </div>
+        <div id="netBalance" class="text-3xl font-bold">₹0.00</div>
+        <div id="netIndicator" class="rounded-xl px-4 py-2 font-semibold text-white shadow-sm bg-gradient-to-r from-blue-500 to-blue-700 mt-2">NET</div>
+      </div>
+    </div>
+
+  <main class="grid grid-cols-1 md:grid-cols-2 gap-8">
+      <div class="space-y-6">
+        <section class="card-spotlight bg-white p-4 rounded-2xl shadow-sm ring-1 ring-slate-200 animate-slide-up" style="--delay:120ms">
+          <h2 class="text-lg font-semibold mb-3">➕ Add Transaction</h2>
+          <form id="txForm" class="space-y-3">
+            <div class="grid grid-cols-2 gap-2">
+              <select id="txType" class="border p-2 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                <option value="income">Income</option>
+                <option value="expense">Expense</option>
+              </select>
+              <input id="txAmount" type="number" placeholder="Amount" class="border p-2 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" required/>
+              <input id="txCategory" type="text" placeholder="Category (e.g. Groceries)" class="border p-2 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+              <input id="txNote" type="text" placeholder="Note (optional)" class="border p-2 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+              <input id="txDate" type="date" class="border p-2 rounded col-span-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" required />
+            </div>
+            <div class="flex justify-end">
+              <button class="cursor-spotlight bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg shadow-sm transition" type="submit">Add</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="card-spotlight bg-white p-4 rounded-2xl shadow-sm ring-1 ring-slate-200 animate-slide-up" style="--delay:180ms">
+          <h2 class="text-lg font-semibold mb-3">🔄 Add Exchange (Lend / Borrow)</h2>
+          <form id="exForm" class="space-y-3">
+            <div class="grid grid-cols-2 gap-2">
+              <input id="exPerson" type="text" placeholder="Person's name" class="border p-2 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" required/>
+              <input id="exAmount" type="number" placeholder="Amount" class="border p-2 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" required/>
+              <select id="exType" class="border p-2 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                <option value="lent">I Gave (Lent)</option>
+                <option value="borrowed">I Took (Borrowed)</option>
+              </select>
+              <input id="exDate" type="date" class="border p-2 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" required/>
+              <input id="exDueDate" type="date" class="border p-2 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+              <input id="exInterest" type="number" placeholder="Interest % per month" class="border p-2 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+              <input id="exNote" type="text" placeholder="Note (optional)" class="border p-2 rounded col-span-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+            </div>
+            <div class="flex justify-between items-center">
+              <div class="text-sm text-slate-500">Tip: Use Due Date and Interest to calculate interest later</div>
+              <button class="cursor-spotlight bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg shadow-sm transition" type="submit">Add Exchange</button>
+            </div>
+          </form>
+        </section>
+      </div>
+
+      <div class="space-y-6">
+        <!-- PERSON SEARCH BAR -->
+        <section class="card-spotlight bg-white p-4 rounded-2xl shadow-sm ring-1 ring-slate-200 animate-slide-up" style="--delay:200ms">
+          <div class="flex items-center gap-2 mb-3">
+            <input id="personSearchInput" type="text" placeholder="Search person by name..." class="border p-2 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 w-full" />
+            <button id="personSearchBtn" class="cursor-spotlight px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-sm transition">Search</button>
+          </div>
+          <div id="personSearchResult"></div>
+        </section>
+        <!-- END PERSON SEARCH BAR -->
+
+        <section class="card-spotlight bg-white p-4 rounded-2xl shadow-sm ring-1 ring-slate-200 animate-slide-up" style="--delay:240ms">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-lg font-semibold">📜 Recent Transactions</h2>
+            <div class="flex items-center gap-2">
+              <button id="clearTxBtn" class="cursor-spotlight text-sm text-slate-700 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 transition">Clear all</button>
+            </div>
+          </div>
+          <ul id="txList" class="space-y-2 text-sm"></ul>
+        </section>
+
+        <section class="card-spotlight bg-white p-4 rounded-2xl shadow-sm ring-1 ring-slate-200 animate-slide-up" style="--delay:300ms">
+          <div class="flex items-start justify-between">
+            <div>
+              <h2 class="text-lg font-semibold">🤝 Exchange Summary</h2>
+              <p class="text-sm text-slate-500 mt-1">Totals — what you lent vs what you borrowed</p>
+              <div class="mt-3 grid grid-cols-3 gap-3">
+                <div class="p-3 bg-slate-50 rounded ring-1 ring-slate-200">
+                  <div class="text-xs text-slate-500">Total Lent</div>
+                  <div id="totalLent" class="font-semibold">₹0.00</div>
+                </div>
+                <div class="p-3 bg-slate-50 rounded ring-1 ring-slate-200">
+                  <div class="text-xs text-slate-500">Total Borrowed</div>
+                  <div id="totalBorrowed" class="font-semibold">₹0.00</div>
+                </div>
+                <div id="netExCard" class="p-3 bg-slate-50 rounded ring-1 ring-slate-200">
+                  <div class="text-xs text-slate-500">Net Position</div>
+                  <div id="netEx" class="font-semibold">₹0.00</div>
+                </div>
+              </div>
+            </div>
+            <div class="flex flex-col gap-2">
+              <button id="viewExHistory" class="cursor-spotlight px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-sm transition">📜 View Exchange History</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div id="exModal" class="fixed inset-0 bg-black/30 backdrop-blur-sm hidden items-center justify-center p-4 z-40">
+    <div class="w-full max-w-4xl bg-white rounded-2xl shadow-xl p-4 max-h-[85vh] overflow-auto border border-slate-200">
+      <div class="flex justify-between items-center mb-3">
+        <h3 class="text-lg font-semibold">Exchange History</h3>
+        <div class="flex items-center gap-2">
+          <button id="downloadExJson" class="cursor-spotlight px-2 py-1 bg-white border border-slate-200 rounded-lg text-sm hover:bg-slate-50 transition">Download JSON</button>
+          <button id="closeExModal" class="cursor-spotlight px-3 py-1 bg-slate-200 hover:bg-slate-300 rounded-lg transition">Close</button>
+        </div>
+      </div>
+
+      <div class="mb-4">
+        <h4 class="font-medium">Per-person outstanding</h4>
+        <div id="perPersonSummary" class="mt-2 grid grid-cols-1 md:grid-cols-2 gap-2 text-sm"></div>
+      </div>
+
+      <div>
+        <ul id="exchangeHistoryList" class="space-y-2"></ul>
+      </div>
+    </div>
+  </div>
+
+  <div id="changePwdModal" class="fixed inset-0 bg-black/40 backdrop-blur-sm hidden items-center justify-center z-50">
+    <div class="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl border border-slate-200">
+      <h3 class="text-lg font-semibold mb-3">Change App Password</h3>
+      <div id="changePwdMsg" class="text-sm text-slate-500 mb-3">Enter current password, then new password twice.</div>
+      <div class="space-y-2">
+        <input id="curPwd" type="password" placeholder="Current password" class="w-full border p-2 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+        <input id="newPwd" type="password" placeholder="New password" class="w-full border p-2 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+        <input id="newPwd2" type="password" placeholder="Confirm new password" class="w-full border p-2 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+        <div class="flex justify-end gap-2">
+          <button id="cancelChangePwd" class="cursor-spotlight px-3 py-2 border border-slate-200 rounded-lg hover:bg-slate-50 transition">Cancel</button>
+          <button id="saveChangePwd" class="cursor-spotlight px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg shadow-sm transition">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+// --- Person PDF Export Logic ---
+function getUniquePersons() {
+  // Collect unique persons from exchanges
+  const persons = new Set();
+  exchanges.forEach(ex => {
+    if (ex.person && ex.person.trim()) persons.add(ex.person.trim());
+  });
+  // Optionally, collect from transactions if you have a person field
+  // transactions.forEach(tx => { if (tx.person && tx.person.trim()) persons.add(tx.person.trim()); });
+  return Array.from(persons).sort();
+}
+
+function filterPersonTransactions(person) {
+  // Find all exchanges for this person
+  const exRows = exchanges.filter(ex => ex.person && ex.person.trim().toLowerCase() === person.trim().toLowerCase())
+    .map(ex => ({
+      date: ex.date,
+      description: ex.note || '',
+      amount: ex.amount,
+      type: ex.type === 'lent' ? 'Given' : 'Received'
+    }));
+  // If you want to include transactions with a person field, add here
+  // const txRows = transactions.filter(tx => tx.person && tx.person.trim().toLowerCase() === person.trim().toLowerCase())
+  //   .map(tx => ({ date: tx.date, description: tx.note || tx.category || '', amount: tx.amount, type: tx.type === 'income' ? 'Received' : 'Given' }));
+  // return [...exRows, ...txRows];
+  return exRows;
+}
+
+function getPersonNetBalance(person) {
+  let net = 0;
+  exchanges.forEach(ex => {
+    if (ex.person && ex.person.trim().toLowerCase() === person.trim().toLowerCase()) {
+      if (ex.type === 'lent') net -= (ex.amount || 0) - (ex.repaid || 0);
+      else net += (ex.amount || 0) - (ex.repaid || 0);
+    }
+  });
+  // If you want to include transactions, add here
+  return net;
+}
+
+function exportPersonPdf(person) {
+  if (!person) return alert('Select a person');
+  let rows = filterPersonTransactions(person);
+  if (!rows.length) return alert('No transactions found for this person.');
+  // Sort by date ascending
+  rows = rows.slice().sort((a, b) => new Date(a.date) - new Date(b.date));
+  const net = getPersonNetBalance(person);
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+
+  // --- Modern PDF Design ---
+  // Soft background
+  doc.setFillColor(245, 247, 250);
+  doc.rect(0, 0, doc.internal.pageSize.getWidth(), doc.internal.pageSize.getHeight(), 'F');
+
+  // Header with accent color
+  doc.setFillColor(44, 62, 80); // dark blue
+  doc.rect(0, 0, doc.internal.pageSize.getWidth(), 32, 'F');
+  doc.setFontSize(20);
+  doc.setTextColor(255,255,255);
+  doc.text(`Transactions for: ${person}`, 14, 20);
+  doc.setFontSize(10);
+  doc.text("Generated: " + new Date().toLocaleString(), 14, 28);
+  doc.setTextColor(0);
+
+  // Watermark
+  doc.setFontSize(40);
+  doc.setTextColor(230,230,230);
+  doc.text('Home Money Save', doc.internal.pageSize.getWidth()/2, doc.internal.pageSize.getHeight()/2, {angle: 30, align: 'center'});
+  doc.setTextColor(0);
+
+  // Horizontal accent line
+  doc.setDrawColor(39, 174, 96);
+  doc.setLineWidth(1.2);
+  doc.line(14, 36, doc.internal.pageSize.getWidth() - 14, 36);
+
+  // Table with modern styling
+  doc.setFontSize(13);
+  doc.text("Details", 14, 44);
+  // Calculate total amount for this person
+  const totalAmount = rows.reduce((sum, r) => sum + Number(r.amount), 0);
+  const tableBody = rows.map(r => [
+    r.date,
+    r.description,
+    `₹${Number(r.amount).toFixed(2)}¹`,
+    r.type
+  ]);
+  // Add total row
+  tableBody.push([
+    '',
+    { content: 'Total', styles: { fontStyle: 'bold', textColor: [39,174,96] } },
+    { content: `₹${totalAmount.toFixed(2)}¹`, styles: { fontStyle: 'bold', textColor: [39,174,96] } },
+    ''
+  ]);
+  doc.autoTable({
+    startY: 48,
+    theme: "striped",
+    head: [["Date", "Description", "Amount", "Type"]],
+    body: tableBody,
+    styles: { fontSize: 11, cellPadding: 2.5, lineColor: [220,220,220], lineWidth: 0.25, valign: 'middle' },
+    headStyles: { fillColor: [39,174,96], textColor: 255, fontStyle: 'bold', fontSize: 12 },
+    alternateRowStyles: { fillColor: [255,255,255] },
+    margin: { left: 14, right: 14 },
+    tableLineColor: [39,174,96],
+    tableLineWidth: 0.5
+  });
+
+  // --- Net Balance Summary Box ---
+  let finalY = doc.lastAutoTable.finalY + 14;
+  doc.setFillColor(39, 174, 96); // green
+  doc.roundedRect(14, finalY, 90, 16, 4, 4, 'F');
+  doc.setFontSize(13);
+  doc.setTextColor(255,255,255);
+  doc.text(`Net Balance: ₹${net.toFixed(2)}¹`, 19, finalY + 11);
+  doc.setTextColor(0);
+
+  // Save
+  const safeName = person.replace(/[^a-z0-9]/gi, '_');
+  doc.save(`transactions_${safeName}.pdf`);
+}
+
+// Populate person select dropdown
+function populatePersonSelect() {
+  const select = document.getElementById('personSelect');
+  if (!select) return;
+  select.innerHTML = '<option value="">Select person for PDF...</option>';
+  getUniquePersons().forEach(person => {
+    const opt = document.createElement('option');
+    opt.value = person;
+    opt.textContent = person;
+    select.appendChild(opt);
+  });
+}
+
+// Attach event listeners after DOMContentLoaded
+document.addEventListener('DOMContentLoaded', function() {
+  populatePersonSelect();
+  document.getElementById('personSelect').addEventListener('change', function() {
+    // Optionally, auto-generate PDF on select
+  });
+  document.getElementById('exportPersonPdfBtn').addEventListener('click', function() {
+    const person = document.getElementById('personSelect').value;
+    exportPersonPdf(person);
+  });
+});
+/* ----------------------
+  App + Lock logic
+-----------------------*/
+
+const LOCK_KEY = 'hmm_password';
+const DELETE_PIN = '1234'; // existing delete PIN (unchanged)
+
+/* -- Elements -- */
+const lockOverlay = document.getElementById('lockOverlay');
+const lockBox = document.getElementById('lockBox');
+const appDiv = document.getElementById('app');
+
+function setLockBoxHTML(html){ lockBox.innerHTML = html; }
+
+/* -- Setup or Unlock flow on page load -- */
+function showSetup(){ // first-time password setup
+  setLockBoxHTML(`
+    <h2 class="text-lg font-semibold mb-3">Set a password for Home Money Save</h2>
+    <div class="space-y-2">
+      <input id="pwd1" type="password" placeholder="Enter new password" class="w-full border p-2 rounded" />
+      <input id="pwd2" type="password" placeholder="Confirm new password" class="w-full border p-2 rounded" />
+      <div class="flex justify-end gap-2">
+        <button id="setupCancel" class="px-3 py-2 border rounded">Cancel</button>
+        <button id="setupSave" class="px-3 py-2 bg-indigo-600 text-white rounded">Save password</button>
+      </div>
+      <p class="text-xs text-slate-500 mt-2">Password stored locally in your browser. Not cryptographically secure.</p>
+    </div>
+  `);
+  document.getElementById('setupSave').onclick = ()=>{
+    const a = document.getElementById('pwd1').value;
+    const b = document.getElementById('pwd2').value;
+    if(!a) return alert('Enter a password');
+    if(a !== b) return alert('Passwords do not match');
+    localStorage.setItem(LOCK_KEY, a);
+    alert('Password saved. Please unlock.');
+    showUnlock();
+  };
+  document.getElementById('setupCancel').onclick = ()=>{ /* stay locked */ };
+}
+
+function showUnlock(){
+  setLockBoxHTML(`
+    <h2 class="text-lg font-semibold mb-3">Unlock Home Money Save</h2>
+    <div class="space-y-3">
+      <input id="unlockPwd" type="password" placeholder="Enter password" class="w-full border p-2 rounded" />
+      <div class="flex justify-end gap-2">
+        <button id="unlockCancel" class="px-3 py-2 border rounded">Close</button>
+        <button id="unlockBtn" class="px-3 py-2 bg-indigo-600 text-white rounded">Unlock</button>
+      </div>
+    </div>
+  `);
+  document.getElementById('unlockBtn').onclick = ()=>{
+    const val = document.getElementById('unlockPwd').value;
+    const stored = localStorage.getItem(LOCK_KEY);
+    if(stored === null) { showSetup(); return; }
+    if(val === stored){ unlockApp(); } else { alert('Wrong password'); }
+  };
+  document.getElementById('unlockCancel').onclick = ()=>{ /* keep locked */ };
+}
+
+/* Unlock & Lock handlers */
+function unlockApp(){
+  // animate overlay out
+  const panel = document.getElementById('lockBox');
+  if(panel){ panel.classList.remove('animate-scale-in'); panel.classList.add('animate-scale-out'); }
+  lockOverlay.classList.remove('animate-fade-in');
+  lockOverlay.classList.add('animate-fade-out');
+  setTimeout(()=>{
+  lockOverlay.classList.add('hidden');
+    lockOverlay.classList.remove('animate-fade-out');
+    if(panel) panel.classList.remove('animate-scale-out');
+  }, 220);
+  appDiv.style.filter = 'none';
+  refreshAll();
+}
+function lockApp(){
+  lockOverlay.classList.remove('hidden');
+  lockOverlay.classList.add('animate-fade-in');
+  const panel = document.getElementById('lockBox');
+  if(panel){ panel.classList.add('animate-scale-in'); }
+  // if no password yet, show setup; else show unlock
+  if(localStorage.getItem(LOCK_KEY) === null) showSetup(); else showUnlock();
+}
+
+/* Change password modal handlers */
+document.getElementById('changePwdBtn').onclick = ()=>{
+  const modal = document.getElementById('changePwdModal');
+  modal.classList.remove('hidden');
+  modal.classList.add('animate-fade-in');
+  const panel = modal.querySelector('div.bg-white');
+  if(panel){ panel.classList.add('animate-scale-in'); }
+};
+document.getElementById('cancelChangePwd').onclick = ()=>{
+  const modal = document.getElementById('changePwdModal');
+  const panel = modal.querySelector('div.bg-white');
+  if(panel){ panel.classList.remove('animate-scale-in'); panel.classList.add('animate-scale-out'); }
+  modal.classList.remove('animate-fade-in');
+  modal.classList.add('animate-fade-out');
+  setTimeout(()=>{
+    modal.classList.add('hidden');
+    modal.classList.remove('animate-fade-out');
+    if(panel) panel.classList.remove('animate-scale-out');
+  }, 220);
+};
+document.getElementById('saveChangePwd').onclick = ()=>{
+  const cur = document.getElementById('curPwd').value;
+  const n1 = document.getElementById('newPwd').value;
+  const n2 = document.getElementById('newPwd2').value;
+  const stored = localStorage.getItem(LOCK_KEY);
+  if(stored === null) return alert('No password set — reload to set one.');
+  if(cur !== stored) return alert('Current password incorrect');
+  if(!n1) return alert('Enter new password');
+  if(n1 !== n2) return alert('New passwords do not match');
+  localStorage.setItem(LOCK_KEY, n1);
+  alert('Password changed');
+  document.getElementById('curPwd').value=''; document.getElementById('newPwd').value=''; document.getElementById('newPwd2').value='';
+  document.getElementById('changePwdModal').classList.add('hidden');
+};
+
+/* Logout (lock button) */
+document.getElementById('logoutBtn').onclick = ()=> {
+  lockApp();
+};
+
+/* On page load: decide setup/unlock */
+window.addEventListener('load', ()=>{
+  if(localStorage.getItem(LOCK_KEY) === null) showSetup(); else showUnlock();
+});
+
+/* ----------------------
+  The App (existing functionality)
+-----------------------*/
+
+/* Data */
+let transactions = JSON.parse(localStorage.getItem('hmm_transactions') || '[]');
+let exchanges = JSON.parse(localStorage.getItem('hmm_exchanges') || '[]');
+
+/* Basic helpers */
+function saveAll(){ localStorage.setItem('hmm_transactions', JSON.stringify(transactions)); localStorage.setItem('hmm_exchanges', JSON.stringify(exchanges)); }
+function formatN(v){ return '₹' + Number(v||0).toFixed(2); }
+function monthsBetween(startStr, endStr){
+  const s = new Date(startStr); const e = new Date(endStr);
+  if(isNaN(s) || isNaN(e) || e <= s) return 0;
+  const msDay = 1000*60*60*24; const days = Math.ceil((e - s)/msDay);
+  return Math.max(1, Math.ceil(days/30));
+}
+
+/* Renderers */
+function renderSummary(){
+  const income = transactions.filter(t=>t.type==='income').reduce((s,a)=>s+a.amount,0);
+  const expense = transactions.filter(t=>t.type==='expense').reduce((s,a)=>s+a.amount,0);
+  document.getElementById('totalIncome').innerText = formatN(income);
+  document.getElementById('totalExpense').innerText = formatN(expense);
+  const net = income - expense;
+  document.getElementById('netBalance').innerText = formatN(net);
+  const netInd = document.getElementById('netIndicator');
+  if(net>0) netInd.className = 'bg-green-500 text-white px-3 py-2 rounded-xl';
+  else if(net<0) netInd.className = 'bg-red-600 text-white px-3 py-2 rounded-xl';
+  else netInd.className = 'bg-blue-500 text-white px-3 py-2 rounded-xl';
+}
+
+function renderTxList(){
+  const ul = document.getElementById('txList'); ul.innerHTML = '';
+  const recent = transactions.slice().reverse().slice(0,8);
+  recent.forEach(tx=>{
+    const li = document.createElement('li'); li.className = 'flex justify-between items-center border p-2 rounded';
+    li.innerHTML = `
+      <div>
+        <div class="font-medium">${tx.type==='income'?'Income':'Expense'} • ${formatN(tx.amount)}</div>
+        <div class="text-xs text-slate-500">${tx.category||''} • ${tx.note||''} • ${tx.date}</div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button class="text-xs px-2 py-1 border rounded text-red-500" onclick="confirmDelete('tx', ${tx.id})">Delete</button>
+      </div>
+    `;
+    ul.appendChild(li);
+  });
+}
+
+function computeExchangeTotals(){
+  let lent = 0, borrowed = 0;
+  exchanges.forEach(e=>{
+    const remaining = (e.amount || 0) - (e.repaid || 0);
+    if(e.type === 'lent') lent += remaining;
+    else borrowed += remaining;
+  });
+  return { lent, borrowed, net: lent - borrowed };
+}
+
+function renderExchangeSummary(){
+  const totals = computeExchangeTotals();
+  document.getElementById('totalLent').innerText = formatN(totals.lent);
+  document.getElementById('totalBorrowed').innerText = formatN(totals.borrowed);
+  document.getElementById('netEx').innerText = formatN(totals.net);
+  const netCard = document.getElementById('netExCard');
+  if(totals.net > 0) netCard.className = 'p-3 bg-green-50 rounded';
+  else if(totals.net < 0) netCard.className = 'p-3 bg-red-50 rounded';
+  else netCard.className = 'p-3 bg-slate-50 rounded';
+}
+
+/* Exchange history modal rendering */
+function openExModal(){ 
+  const m = document.getElementById('exModal');
+  m.classList.remove('hidden'); 
+  m.classList.add('flex');
+  m.classList.add('animate-fade-in');
+  const panel = m.querySelector('div.bg-white');
+  if(panel){ panel.classList.add('animate-scale-in'); }
+  renderExchangeHistory(); 
+}
+function closeExModal(){ 
+  const m = document.getElementById('exModal');
+  const panel = m.querySelector('div.bg-white');
+  if(panel){ panel.classList.remove('animate-scale-in'); panel.classList.add('animate-scale-out'); }
+  m.classList.remove('animate-fade-in');
+  m.classList.add('animate-fade-out');
+  setTimeout(()=>{
+  m.classList.add('hidden'); 
+  m.classList.remove('flex');
+    m.classList.remove('animate-fade-out');
+    if(panel) panel.classList.remove('animate-scale-out');
+  }, 220);
+}
+
+function renderExchangeHistory(){
+  // per-person
+  const per = {};
+  exchanges.forEach(e=>{
+    if(!per[e.person]) per[e.person] = { lent:0, borrowed:0 };
+    const remaining = (e.amount || 0) - (e.repaid || 0);
+    if(e.type === 'lent') per[e.person].lent += remaining;
+    else per[e.person].borrowed += remaining;
+  });
+  const perWrap = document.getElementById('perPersonSummary'); perWrap.innerHTML = '';
+  Object.keys(per).sort().forEach(name=>{
+    const row = document.createElement('div'); row.className = 'p-3 bg-slate-50 rounded';
+    const net = per[name].lent - per[name].borrowed;
+    row.innerHTML = `<div class="font-medium">${name}</div>
+      <div class="text-xs text-slate-600">Lent: ${formatN(per[name].lent)} • Borrowed: ${formatN(per[name].borrowed)}</div>
+      <div class="${net>0?'text-green-600':net<0?'text-red-600':'text-slate-600'} font-semibold">Net: ${formatN(net)}</div>`;
+    perWrap.appendChild(row);
+  });
+
+  // full exchanges list
+  const list = document.getElementById('exchangeHistoryList'); list.innerHTML = '';
+  exchanges.slice().reverse().forEach(ex=>{
+    const remaining = (ex.amount || 0) - (ex.repaid || 0);
+    const overdue = ex.dueDate && new Date(ex.dueDate) < new Date() && remaining > 0;
+    const li = document.createElement('li'); li.className = 'border p-3 rounded flex justify-between items-start';
+    let repHtml = '';
+    if(Array.isArray(ex.repayments) && ex.repayments.length){
+      repHtml = '<div class="text-xs text-slate-600 mt-2">Repayments:<ul class="list-disc list-inside">';
+      ex.repayments.forEach(r => { repHtml += `<li>₹${Number(r.amount).toFixed(2)} on ${r.date}</li>`; });
+      repHtml += '</ul></div>';
+    }
+    li.innerHTML = `
+      <div class="max-w-[70%]">
+        <div class="font-medium">${ex.person} • ${ex.type === 'lent' ? 'Lent (I gave)' : 'Borrowed (I took)'} • ${formatN(ex.amount)}</div>
+        <div class="text-xs ${overdue ? 'text-red-600 font-semibold' : 'text-slate-500'}">
+          Date: ${ex.date} • Due: ${ex.dueDate || 'N/A'} • Interest: ${ex.interest || 0}% ${ex.applied ? '• (Interest applied)' : ''}
+        </div>
+        <div class="text-sm mt-1 ${remaining>0 ? 'text-red-600' : 'text-green-600'}">Remaining: ${formatN(remaining)}</div>
+        ${repHtml}
+        <div class="text-xs text-slate-500 mt-1">${ex.note || ''}</div>
+      </div>
+      <div class="flex flex-col items-end gap-2">
+        <button onclick="promptRepay(${ex.id})" class="px-2 py-1 bg-green-600 text-white rounded text-xs" ${remaining<=0 ? 'disabled' : ''}>Repay</button>
+        <button onclick="applyInterest(${ex.id})" class="px-2 py-1 bg-blue-600 text-white rounded text-xs" ${(!ex.interest || !ex.dueDate || ex.applied) ? 'disabled' : ''}>Apply Interest</button>
+        <button onclick="confirmDelete('ex', ${ex.id})" class="px-2 py-1 border rounded text-red-500 text-xs">Delete</button>
+      </div>
+    `;
+    list.appendChild(li);
+  });
+}
+
+/* Actions */
+function confirmDelete(type, id){
+  const pin = prompt('Enter PIN to delete:');
+  if(pin !== DELETE_PIN){ alert('Wrong PIN — deletion cancelled'); return; }
+  if(type === 'tx') transactions = transactions.filter(t => t.id !== id);
+  if(type === 'ex') exchanges = exchanges.filter(e => e.id !== id);
+  saveAll(); refreshAll();
+}
+
+function applyInterest(id){
+  const ex = exchanges.find(e => e.id === id);
+  if(!ex) return alert('Record not found');
+  if(ex.applied) return alert('Interest already applied for this record');
+  if(!ex.interest || !ex.dueDate) return alert('Set interest % and due date first');
+  const remaining = (ex.amount || 0) - (ex.repaid || 0);
+  if(remaining <= 0) return alert('No remaining balance');
+  const months = monthsBetween(ex.date, ex.dueDate);
+  const interestAmt = (remaining * ex.interest * months) / 100;
+  ex.amount = Number((ex.amount + interestAmt).toFixed(2));
+  ex.applied = true;
+  saveAll(); refreshAll();
+  alert('Interest applied: ' + formatN(interestAmt) + ' over ' + months + ' month(s)');
+}
+
+function promptRepay(id){
+  const ex = exchanges.find(e => e.id === id);
+  if(!ex) return alert('Record not found');
+  const remaining = (ex.amount || 0) - (ex.repaid || 0);
+  const inp = prompt(`Remaining ${formatN(remaining)}. Enter repayment amount:`);
+  if(inp === null) return;
+  const amt = parseFloat(inp);
+  if(isNaN(amt) || amt <= 0) return alert('Enter a valid amount');
+  if(amt > remaining){
+    if(!confirm(`Amount greater than remaining (${formatN(remaining)}). Record full repayment and keep extra ${formatN(amt - remaining)} as extra?`)) return;
+  }
+  const today = new Date().toISOString().split('T')[0];
+  if(!Array.isArray(ex.repayments)) ex.repayments = [];
+  const pay = Math.min(amt, remaining);
+  ex.repayments.push({ amount: pay, date: today });
+  ex.repaid = (ex.repaid || 0) + pay;
+  if(ex.repaid > ex.amount) ex.repaid = ex.amount;
+  saveAll(); refreshAll();
+}
+
+/* Forms */
+document.getElementById('txForm').addEventListener('submit', e=>{
+  e.preventDefault();
+  const t = {
+    id: Date.now(),
+    type: document.getElementById('txType').value,
+    amount: Number(document.getElementById('txAmount').value || 0),
+    category: document.getElementById('txCategory').value || '',
+    note: document.getElementById('txNote').value || '',
+    date: document.getElementById('txDate').value || new Date().toISOString().split('T')[0]
+  };
+  if(!t.amount || t.amount <= 0) return alert('Enter a valid amount');
+  transactions.push(t);
+  saveAll(); refreshAll(); e.target.reset();
+});
+
+document.getElementById('exForm').addEventListener('submit', e=>{
+  e.preventDefault();
+  const ex = {
+    id: Date.now(),
+    person: document.getElementById('exPerson').value.trim(),
+    amount: Number(document.getElementById('exAmount').value || 0),
+    repaid: 0,
+    repayments: [],
+    type: document.getElementById('exType').value,
+    date: document.getElementById('exDate').value || new Date().toISOString().split('T')[0],
+    dueDate: document.getElementById('exDueDate').value || '',
+    interest: Number(document.getElementById('exInterest').value || 0),
+    note: document.getElementById('exNote').value || '',
+    applied: false
+  };
+  if(!ex.person) return alert('Enter person name');
+  if(!ex.amount || ex.amount <= 0) return alert('Enter valid amount');
+  exchanges.push(ex);
+  saveAll(); refreshAll(); e.target.reset();
+});
+
+/* Clear tx */
+document.getElementById('clearTxBtn').onclick = ()=>{
+  if(!confirm('Clear ALL transactions? This cannot be undone.')) return;
+  transactions = []; saveAll(); refreshAll();
+};
+
+/* Modal controls and downloads */
+document.getElementById('viewExHistory').onclick = openExModal;
+document.getElementById('closeExModal').onclick = closeExModal;
+document.getElementById('downloadExJson').onclick = ()=> {
+  const blob = new Blob([JSON.stringify(exchanges,null,2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = `exchanges_${Date.now()}.json`; a.click(); URL.revokeObjectURL(url);
+};
+
+/* Export JSON/PDF */
+const exportJsonBtn = document.getElementById('exportJsonBtn');
+if(exportJsonBtn){
+  exportJsonBtn.onclick = ()=> {
+  const blob = new Blob([JSON.stringify({transactions,exchanges},null,2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = `HomeMoneySave_${Date.now()}.json`; a.click(); URL.revokeObjectURL(url);
+};
+}
+
+document.getElementById('exportPdfBtn').onclick = ()=> {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+
+  // --- Modern PDF Design ---
+  // Soft background
+  doc.setFillColor(245, 247, 250);
+  doc.rect(0, 0, doc.internal.pageSize.getWidth(), doc.internal.pageSize.getHeight(), 'F');
+
+  // Header with accent color
+  doc.setFillColor(44, 62, 80); // dark blue
+  doc.rect(0, 0, doc.internal.pageSize.getWidth(), 32, 'F');
+  doc.setFontSize(20);
+  doc.setTextColor(255,255,255);
+  doc.text("Money Report", 14, 20);
+  doc.setFontSize(10);
+  doc.text("Generated: " + new Date().toLocaleString(), 14, 28);
+  doc.setTextColor(0);
+
+  // Horizontal accent line
+  doc.setDrawColor(39, 174, 96);
+  doc.setLineWidth(1.2);
+  doc.line(14, 36, doc.internal.pageSize.getWidth() - 14, 36);
+
+  // ===== SUMMARY (Styled) =====
+  doc.setFontSize(13);
+  doc.text("Summary", 14, 44);
+
+  // Calculate transaction summary
+  let txIncome = 0, txExpense = 0;
+  transactions.forEach(tx => {
+    if (tx.type === "income") txIncome += Number(tx.amount);
+    if (tx.type === "expense") txExpense += Number(tx.amount);
+  });
+  const txNet = txIncome - txExpense;
+
+  // Calculate exchange summary
+  let exLent = 0, exBorrowed = 0;
+  exchanges.forEach(ex => {
+    const remaining = (ex.amount || 0) - (ex.repaid || 0);
+    if (ex.type === "lent") exLent += remaining;
+    if (ex.type === "borrowed") exBorrowed += remaining;
+  });
+  const exNet = exLent - exBorrowed;
+
+  // Overall net balance
+  const overallNet = txNet + exNet;
+
+  // Build summary table rows
+  const summaryRows = [
+    ["Transactions", "Income", `₹${txIncome.toFixed(2)}`],
+    ["Transactions", "Expense", `₹${txExpense.toFixed(2)}`],
+    ["Transactions", "Net", `₹${txNet.toFixed(2)}`],
+    ["Exchanges", "Lent (You gave)", `₹${exLent.toFixed(2)}`],
+    ["Exchanges", "Borrowed (You took)", `₹${exBorrowed.toFixed(2)}`],
+    ["Exchanges", "Net Exchange", `₹${exNet.toFixed(2)}`],
+    ["Total", "Overall Net Balance", `₹${overallNet.toFixed(2)}`]
+  ];
+
+  doc.autoTable({
+    startY: 48,
+    theme: "grid",
+    head: [["Section", "Metric", "Amount"]],
+    body: summaryRows,
+    styles: { fontStyle: 'bold', fontSize: 11 },
+    headStyles: { fillColor: [39,174,96], textColor: 255 },
+    margin: { left: 14, right: 14 }
+  });
+
+  // ===== TRANSACTIONS (Styled) =====
+  let transY = doc.lastAutoTable.finalY + 12;
+  doc.setFontSize(13);
+  doc.text("Transactions", 14, transY);
+
+  const txRows = transactions.map(tx => [
+    tx.type === "income" ? "Income" : "Expense",
+    `₹${Number(tx.amount).toFixed(2)}`,
+    tx.date,
+    (tx.category || "") + (tx.note ? (tx.category ? " • " : "") + tx.note : ""),
+    "Personal"
+  ]);
+
+  doc.autoTable({
+    startY: transY + 4,
+    theme: "striped",
+    head: [["Type", "Amount", "Date", "Category/Note", "From"]],
+    body: txRows,
+    styles: { fontSize: 10, cellPadding: 2.5, lineColor: [220,220,220], lineWidth: 0.25, valign: 'middle' },
+    headStyles: { fillColor: [44,44,44], textColor: 255, fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [245,247,250] },
+    margin: { left: 14, right: 14 },
+    tableLineColor: [39,174,96],
+    tableLineWidth: 0.5
+  });
+
+  // ===== EXCHANGES (Styled) =====
+  let exchY = doc.lastAutoTable.finalY + 12;
+  doc.setFontSize(13);
+  doc.text("Exchanges", 14, exchY);
+
+  const sortedExchanges = exchanges.slice().sort((a, b) => new Date(a.date) - new Date(b.date));
+  const exchangesRows = sortedExchanges.map(ex => [
+    ex.person,
+    ex.type === "lent" ? "Lent" : "Borrowed",
+    ex.amount.toFixed(2),
+    (ex.amount - (ex.repayments?.reduce((s, r) => s + Number(r.amount), 0) || 0)).toFixed(2),
+    ex.date,
+    ex.note || "N/A"
+  ]);
+
+  doc.autoTable({
+    startY: exchY + 4,
+    theme: "striped",
+    head: [["Person", "Type", "Amount", "Remaining", "Date", "Note"]],
+    body: exchangesRows,
+    styles: { fontSize: 10, cellPadding: 2.5, lineColor: [220,220,220], lineWidth: 0.25, valign: 'middle' },
+    headStyles: { fillColor: [44,44,44], textColor: 255, fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [245,247,250] },
+    margin: { left: 14, right: 14 },
+    tableLineColor: [39,174,96],
+    tableLineWidth: 0.5
+  });
+
+  // --- Net Balance Summary Box ---
+  let finalY = doc.lastAutoTable.finalY + 14;
+  doc.setFillColor(39, 174, 96); // green
+  doc.roundedRect(14, finalY, 90, 16, 4, 4, 'F');
+  doc.setFontSize(13);
+  doc.setTextColor(255,255,255);
+  doc.text(`Net Balance: ₹${overallNet.toFixed(2)}`, 19, finalY + 11);
+  doc.setTextColor(0);
+
+  // SAVE
+  doc.save("Money_Report.pdf");
+};
+
+// === Helper: Convert number to words (basic) ===
+function numberToWords(num) {
+  const a = ["","one","two","three","four","five","six","seven","eight","nine","ten",
+             "eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen",
+             "eighteen","nineteen"];
+  const b = ["","","twenty","thirty","forty","fifty","sixty","seventy","eighty","ninety"];
+
+  if ((num = num.toString()).length > 9) return "Overflow";
+  let n = ("000000000" + num).substr(-9).match(/^(\d{2})(\d{2})(\d{2})(\d{1})(\d{2})$/);
+  if (!n) return; 
+  let str = "";
+  str += (n[1] != 0) ? (a[Number(n[1])] || b[n[1][0]] + " " + a[n[1][1]]) + " crore " : "";
+  str += (n[2] != 0) ? (a[Number(n[2])] || b[n[2][0]] + " " + a[n[2][1]]) + " lakh " : "";
+  str += (n[3] != 0) ? (a[Number(n[3])] || b[n[3][0]] + " " + a[n[3][1]]) + " thousand " : "";
+  str += (n[4] != 0) ? (a[Number(n[4])] || b[n[4][0]] + " " + a[n[4][1]]) + " hundred " : "";
+  str += (n[5] != 0) ? ((str != "") ? "and " : "") + (a[Number(n[5])] || b[n[5][0]] + " " + a[n[5][1]]) : "";
+  return str.trim();
+}
+
+// Export Excel via SheetJS
+document.getElementById('exportExcelBtn').onclick = ()=>{
+  const wb = XLSX.utils.book_new();
+  // Summary sheet
+  const income = transactions.filter(t=>t.type==='income').reduce((s,a)=>s+a.amount,0);
+  const expense = transactions.filter(t=>t.type==='expense').reduce((s,a)=>s+a.amount,0);
+  const net = income - expense;
+  const summaryData = [
+    ['Metric','Amount'],
+    ['Income', income],
+    ['Expense', expense],
+    ['Net', net]
+  ];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(summaryData), 'Summary');
+
+  // Transactions sheet
+  const txSheet = XLSX.utils.json_to_sheet(
+    transactions.map((t, i)=>({
+      '#': i+1,
+      Type: t.type,
+      Amount: `${t.amount}\u00B9`, // Add superscript 1
+      Category: t.category||'',
+      Note: t.note||'',
+      Date: t.date
+    }))
+  );
+  XLSX.utils.book_append_sheet(wb, txSheet, 'Transactions');
+
+  // Exchanges sheet
+  const exSheet = XLSX.utils.json_to_sheet(
+    exchanges.map((e, i)=>({
+      '#': i+1,
+      Person: e.person,
+      Type: e.type,
+      Amount: `${e.amount}\u00B9`, // Add superscript 1
+      Repaid: e.repaid||0,
+      Remaining: `${(e.amount||0) - (e.repaid||0)}\u00B9`, // Add superscript 1
+      Date: e.date,
+      Due: e.dueDate||'',
+      Interest: e.interest||0,
+      Applied: e.applied ? 'Yes' : 'No',
+      Note: e.note||''
+    }))
+  );
+  XLSX.utils.book_append_sheet(wb, exSheet, 'Exchanges');
+
+  // Repayments sheet
+  const repayRows = [];
+  exchanges.forEach((e)=>{
+    if(Array.isArray(e.repayments)){
+      e.repayments.forEach((r, idx)=>{
+        repayRows.push({
+          Person: e.person,
+          ExchangeType: e.type,
+          RepaymentIndex: idx+1,
+          Amount: `${r.amount}\u00B9`, // Add superscript 1
+          Date: r.date
+        });
+      });
+    }
+  });
+  const repSheet = XLSX.utils.json_to_sheet(repayRows);
+  XLSX.utils.book_append_sheet(wb, repSheet, 'Repayments');
+
+  // Transaction template sheet (form-like)
+  const txTpl = XLSX.utils.aoa_to_sheet([
+    ['➕ Add Transaction (enter a new row below and save)'],
+    ['Type','Amount','Category','Note','Date'],
+    ['income | expense','','','','']
+  ]);
+  txTpl['!cols'] = [ {wch:14},{wch:12},{wch:20},{wch:28},{wch:14} ];
+  XLSX.utils.book_append_sheet(wb, txTpl, '➕ Add Transaction');
+
+  // Exchange template sheet (form-like)
+  const exTpl = XLSX.utils.aoa_to_sheet([
+    ['Add Exchange (Lend - Borrow)'],
+    ['Person','Amount','Type','Date','DueDate','Interest(%)','Note'],
+    ['Name here','', 'lent | borrowed','', '', '', '' ]
+  ]);
+  exTpl['!cols'] = [ {wch:18},{wch:12},{wch:16},{wch:14},{wch:14},{wch:12},{wch:28} ];
+  XLSX.utils.book_append_sheet(wb, exTpl, 'Add Exchange (L-B)');
+
+  XLSX.writeFile(wb, `HomeMoneySave_${Date.now()}.xlsx`);
+};
+
+/* ----------------------
+  Person Search by Name Feature
+-----------------------*/
+// --- Person Search Logic ---
+document.getElementById('personSearchBtn').onclick = function() {
+  const query = document.getElementById('personSearchInput').value.trim().toLowerCase();
+  const resultDiv = document.getElementById('personSearchResult');
+  if (!query) {
+    resultDiv.innerHTML = '<div class="text-slate-500">Please enter a name to search.</div>';
+    return;
+  }
+  // Find exchanges for this person
+  const matched = exchanges.filter(ex => ex.person && ex.person.toLowerCase().includes(query));
+  if (!matched.length) {
+    resultDiv.innerHTML = '<div class="text-red-600">No exchanges found for this person.</div>';
+    return;
+  }
+
+  let totalLent = 0, totalBorrowed = 0;
+  matched.forEach(ex => {
+    const remaining = (ex.amount || 0) - (ex.repaid || 0);
+    if (ex.type === 'lent') totalLent += remaining;
+    else totalBorrowed += remaining;
+  });
+  const net = totalLent - totalBorrowed;
+
+  // Create summary HTML
+  let html = `
+    <div class="mb-2">
+      <div class="font-semibold">${matched[0].person}</div>
+      <div class="text-sm text-slate-600">
+        Lent: <span class="text-green-600 font-semibold">${formatN(totalLent)}</span> &nbsp; | &nbsp;
+        Borrowed: <span class="text-red-600 font-semibold">${formatN(totalBorrowed)}</span> &nbsp; | &nbsp;
+        Net: <span class="font-bold ${net>0?'text-green-700':net<0?'text-red-700':'text-slate-700'}">${formatN(net)}</span>
+      </div>
+    </div>
+    <ul class="space-y-2">
+  `;
+  matched.forEach(ex => {
+    const remaining = (ex.amount || 0) - (ex.repaid || 0);
+    html += `<li class="border p-2 rounded flex justify-between items-center">
+      <div>
+        <div class="font-medium">${ex.type === 'lent' ? 'Lent (I gave)' : 'Borrowed (I took)'} • ${formatN(ex.amount)}</div>
+        <div class="text-xs text-slate-500">Remaining: ${formatN(remaining)} • Date: ${ex.date} ${ex.dueDate ? '• Due: ' + ex.dueDate : ''}</div>
+        <div class="text-xs text-slate-500">${ex.note || ''}</div>
+      </div>
+    </li>`;
+  });
+  html += '</ul>';
+  resultDiv.innerHTML = html;
+};
+
+document.getElementById('personSearchInput').addEventListener('keydown', function(e){
+  if(e.key === 'Enter'){
+    document.getElementById('personSearchBtn').click();
+  }
+});
+document.getElementById('personSearchInput').addEventListener('input', function(e){
+  if (!e.target.value) {
+    document.getElementById('personSearchResult').innerHTML = '';
+  }
+});
+
+/* ----------------------
+  Keyboard shortcuts
+-----------------------*/
+function isTypingTarget(el){
+  if(!el) return false;
+  const tag = (el.tagName||'').toUpperCase();
+  if(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if(el.isContentEditable) return true;
+  return false;
+}
+
+document.addEventListener('keydown', (e)=>{
+  const target = e.target;
+
+  // Prevent accidental browser back on Backspace when not typing
+  if(e.key === 'Backspace' && !isTypingTarget(target)){
+    e.preventDefault();
+    return;
+  }
+
+  // Quick actions with Ctrl/Meta
+  if((e.ctrlKey || e.metaKey) && !e.shiftKey){
+    if(e.key.toLowerCase() === 'j'){ // Export JSON
+      e.preventDefault();
+      const btn = document.getElementById('exportJsonBtn'); if(btn) btn.click();
+      return;
+    }
+    if(e.key.toLowerCase() === 'p'){ // Export PDF
+      e.preventDefault();
+      const btn = document.getElementById('exportPdfBtn'); if(btn) btn.click();
+      return;
+    }
+    if(e.key.toLowerCase() === 'l'){ // Lock
+      e.preventDefault();
+      const btn = document.getElementById('logoutBtn'); if(btn) btn.click();
+      return;
+    }
+    if(e.key.toLowerCase() === 'e'){ // Exchange History
+      e.preventDefault();
+      const btn = document.getElementById('viewExHistory'); if(btn) btn.click();
+      return;
+    }
+  }
+
+  // Escape closes modals / overlays
+  if(e.key === 'Escape'){
+    const changePwd = document.getElementById('changePwdModal');
+    if(changePwd && !changePwd.classList.contains('hidden')){
+      changePwd.classList.add('hidden');
+      return;
+    }
+    const exModal = document.getElementById('exModal');
+    if(exModal && !exModal.classList.contains('hidden')){ closeExModal(); return; }
+    // If lock overlay is open with unlock/setup, do nothing on Esc (keep protected)
+  }
+
+  // Enter submits focused form or confirms dialogs
+  if(e.key === 'Enter'){
+    // If lock overlay visible, prefer primary action
+    const overlay = document.getElementById('lockOverlay');
+    if(overlay && !overlay.classList.contains('hidden')){
+      const saveBtn = document.getElementById('setupSave');
+      const unlockBtn = document.getElementById('unlockBtn');
+      if(saveBtn){ saveBtn.click(); e.preventDefault(); return; }
+      if(unlockBtn){ unlockBtn.click(); e.preventDefault(); return; }
+    }
+    // Change password modal primary action
+    const changePwd = document.getElementById('changePwdModal');
+    if(changePwd && !changePwd.classList.contains('hidden')){
+      const primary = document.getElementById('saveChangePwd');
+      if(primary){ primary.click(); e.preventDefault(); return; }
+    }
+    // Submit nearest form when focused in inputs or anywhere
+    let node = target;
+    while(node){
+      if(node.tagName && node.tagName.toUpperCase() === 'FORM'){
+        e.preventDefault();
+        // If form has a submit button, click it to preserve handlers
+        const submitBtn = node.querySelector('button[type="submit"], input[type="submit"]');
+        if(submitBtn){ submitBtn.click(); } else { node.requestSubmit ? node.requestSubmit() : node.submit(); }
+        return;
+      }
+      node = node.parentElement;
+    }
+  }
+});
+
+/* ----------------------
+  Spotlight hover tracking
+-----------------------*/
+function attachSpotlightTracking(){
+  function updatePos(e){
+    const el = e.currentTarget;
+    const rect = el.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    el.style.setProperty('--x', x + 'px');
+    el.style.setProperty('--y', y + 'px');
+  }
+  const spotlightEls = document.querySelectorAll('.cursor-spotlight, .card-spotlight');
+  spotlightEls.forEach(el => {
+    el.addEventListener('mousemove', updatePos);
+    el.addEventListener('touchmove', (evt)=>{
+      if(!evt.touches || !evt.touches.length) return;
+      const t = evt.touches[0];
+      const rect = el.getBoundingClientRect();
+      const x = t.clientX - rect.left; const y = t.clientY - rect.top;
+      el.style.setProperty('--x', x + 'px');
+      el.style.setProperty('--y', y + 'px');
+    }, {passive:true});
+  });
+}
+
+// Run after initial render and on modal open (cards exist already)
+attachSpotlightTracking();
+
+/* Refresher */
+function refreshAll(){ renderSummary(); renderTxList(); renderExchangeSummary(); if(!document.getElementById('exModal').classList.contains('hidden')) renderExchangeHistory(); }
+
+/* Initially locked / hidden app until unlocked */
+appDiv.style.filter = 'blur(3px)'; // app displayed but overlay covers it
+refreshAll();
+
+</script>
+</body>
+</html>
